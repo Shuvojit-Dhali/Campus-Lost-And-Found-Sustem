@@ -3,169 +3,356 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Campus Lost &amp; Found System</title>
+  <title>Campus Lost & Found System</title>
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
-    .hero { padding: 40px 0; background: #f8fafc; }
-    .hero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
-    .badge { display: inline-block; background: #e0e7ff; color: #3730a3; padding: 6px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 600; margin-bottom: 15px; }
-    .hero h1 { font-size: 3rem; line-height: 1.1; margin-bottom: 15px; color: #0f172a; }
+    /* --- BASE STYLES (Kept light and clean) --- */
+    body { background: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 0; }
+    
+    /* --- TOP NAVBAR (Sleek & Modern) --- */
+    header { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 12px 0; position: sticky; top: 0; z-index: 100; }
+    .navbar { display: flex; justify-content: space-between; align-items: center; max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+    .logo { text-decoration: none; font-size: 1.4rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px; }
+    .logo-icon { background: #2563eb; color: white; padding: 6px 12px; border-radius: 8px; font-weight: bold; }
+    
+    .nav-links { display: flex; gap: 24px; align-items: center; }
+    .nav-links a { text-decoration: none; color: #475569; font-weight: 500; font-size: 0.95rem; transition: color 0.2s; }
+    .nav-links a:hover { color: #2563eb; }
+
+    /* --- PROFILE DROPDOWN (Comix Style) --- */
+    .profile-menu { position: relative; display: inline-block; }
+    .profile-avatar { 
+      width: 42px; height: 42px; 
+      background: #1e293b; /* Dark sleek background */
+      color: #a78bfa; /* Purple accent */
+      border-radius: 50%; 
+      display: flex; align-items: center; justify-content: center; 
+      font-weight: bold; cursor: pointer; font-size: 1.2rem;
+      border: 2px solid transparent; transition: all 0.2s;
+    }
+    .profile-avatar:hover { border-color: #a78bfa; }
+    
+    .dropdown-content { 
+      display: none; position: absolute; right: 0; top: 55px; 
+      background: #1e293b; /* Dark menu */
+      min-width: 240px; border-radius: 12px; 
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3); overflow: hidden; z-index: 1000; 
+      border: 1px solid #334155;
+    }
+    .profile-menu:hover .dropdown-content { display: block; animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+    
+    .dropdown-header { padding: 15px 20px; border-bottom: 1px solid #334155; }
+    .dropdown-header .name { font-weight: 700; color: #f8fafc; font-size: 1rem; }
+    .dropdown-header .id { font-size: 0.8rem; color: #94a3b8; margin-top: 2px; }
+    
+    .dropdown-content a { display: flex; align-items: center; gap: 10px; padding: 12px 20px; text-decoration: none; color: #cbd5e1; font-size: 0.9rem; font-weight: 500; transition: background 0.2s; }
+    .dropdown-content a:hover { background: #334155; color: #fff; }
+    .dropdown-content .divider { height: 1px; background: #334155; margin: 4px 0; }
+    .dropdown-content .logout { color: #f87171; }
+    .dropdown-content .logout:hover { background: #7f1d1d; color: #fecaca; }
+
+    /* --- HERO & MODALS (Kept Light) --- */
+    .hero { padding: 60px 0; background: #f8fafc; }
+    .hero-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+    .hero h1 { font-size: 3.2rem; line-height: 1.1; margin-bottom: 20px; color: #0f172a; }
     .hero h1 span { color: #2563eb; }
-    .hero p { color: #475569; font-size: 1.05rem; line-height: 1.6; margin-bottom: 25px; }
-    .hero-buttons { display: flex; gap: 12px; margin-bottom: 30px; }
-    .btn { padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; display: inline-block; transition: 0.2s; }
+    .hero p { color: #475569; font-size: 1.1rem; line-height: 1.6; margin-bottom: 30px; }
+    .hero-buttons { display: flex; gap: 12px; }
+    .btn { padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: 600; display: inline-block; transition: 0.2s; cursor: pointer; border: none; font-size: 0.95rem; }
     .btn-primary { background: #2563eb; color: white; }
     .btn-primary:hover { background: #1d4ed8; }
     .btn-accent { background: #f59e0b; color: white; }
     .btn-accent:hover { background: #d97706; }
-    .btn-danger { background: #dc2626; color: white; padding: 8px 16px; }
-    .btn-danger:hover { background: #b91c1c; }
-    .search-box { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; display: flex; gap: 10px; flex-wrap: wrap; }
-    .search-box select, .search-box input { flex: 1; min-width: 120px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; outline: none; color: #475569; }
+
+    /* Search Box */
+    .search-box { background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; display: flex; gap: 10px; flex-wrap: wrap; margin-top: 30px; }
+    .search-box select, .search-box input { flex: 1; min-width: 120px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 6px; outline: none; color: #475569; }
+    .search-box button { padding: 12px 25px; }
+
+    /* Recent Items */
     .hero-visual { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; }
     .visual-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #f1f5f9; padding-bottom: 15px; }
     .visual-header h3 { margin: 0; font-size: 1.1rem; color: #0f172a; display: flex; align-items: center; gap: 8px; }
     .live-dot { width: 10px; height: 10px; background: #22c55e; border-radius: 50%; display: inline-block; }
-    .visual-header a { font-size: 0.85rem; color: #2563eb; font-weight: 600; text-decoration: none; }
     .match-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 15px; margin-bottom: 15px; }
     .match-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .match-title { font-weight: 600; color: #0f172a; }
-    .match-score { font-size: 0.75rem; padding: 4px 10px; border-radius: 20px; font-weight: 600; }
     .match-meta { display: flex; gap: 15px; font-size: 0.85rem; color: #64748b; }
-    .stats { padding: 50px 0; background: white; }
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; text-align: center; }
-    .stat-card h3 { font-size: 2rem; color: #0f172a; margin-bottom: 5px; }
-    .stat-card p { color: #64748b; font-weight: 500; margin: 0; }
-    footer { margin-top: 50px; padding: 20px 0; border-top: 1px solid #e2e8f0; background: white; }
-    .footer-bottom { display: flex; justify-content: center; color: #64748b; font-size: 0.9rem; }
+
+    /* --- MODAL STYLES --- */
+    .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.7); backdrop-filter: blur(4px); z-index: 2000; display: none; justify-content: center; align-items: center; }
+    .modal-overlay.active { display: flex; }
+    .modal-content { background: white; padding: 35px; border-radius: 16px; width: 100%; max-width: 420px; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3); position: relative; animation: slideUp 0.3s ease-out; }
+    @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .close-modal { position: absolute; top: 15px; right: 20px; font-size: 24px; cursor: pointer; color: #64748b; border: none; background: none; }
+    
+    .form-group { margin-bottom: 18px; text-align: left; }
+    .form-group label { display: block; font-size: 0.85rem; font-weight: 600; color: #334155; margin-bottom: 6px; }
+    .form-group input { width: 100%; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 8px; outline: none; font-size: 0.95rem; transition: border 0.2s; box-sizing: border-box; }
+    .form-group input:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+    .modal-title { margin-bottom: 5px; font-size: 1.5rem; color: #0f172a; }
+    .modal-sub { color: #64748b; margin-bottom: 25px; font-size: 0.9rem; }
+
+    @media (max-width: 768px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .hero h1 { font-size: 2.2rem; }
+      .nav-links { display: none; } /* Hide middle links on mobile to save space */
+    }
   </style>
 </head>
 <body>
 
-<header style="background: white; border-bottom: 1px solid #e2e8f0; padding: 15px 0;">
-  <div class="container navbar" style="display: flex; justify-content: space-between; align-items: center; max-width: 1200px; margin: 0 auto; padding: 0 20px;">
-    <a href="/" class="logo" style="text-decoration: none; font-size: 1.4rem; font-weight: bold; color: #0f172a; display: flex; align-items: center;">
-      <span class="logo-icon" style="background: #2563eb; color: white; padding: 6px 12px; border-radius: 8px; font-weight: bold; margin-right: 8px;">Q</span>
-      CampusFind
+<header>
+  <div class="navbar">
+    <a href="/" class="logo">
+      <span class="logo-icon">Q</span> CampusFind
     </a>
 
-    <nav class="nav-links" style="display: flex; gap: 20px;">
-      <a href="/" style="text-decoration: none; color: #2563eb; font-weight: 600;">Home</a>
-      <a href="/items" style="text-decoration: none; color: #475569;">View Items</a>
-      <a href="/report" style="text-decoration: none; color: #475569;">Report Item</a>
-      <a href="/dashboard" id="navDashBtn" style="display:none; text-decoration: none; color: #475569;">My Dashboard</a>
-      <a href="/admin" id="navAdminBtn" style="display:none; text-decoration: none; color: #dc2626; font-weight: 600;">Admin Panel</a>
-      <a href="/how-it-works" style="text-decoration: none; color: #475569;">How It Works</a>
-    </nav>
+    <div class="nav-links">
+      <a href="/" style="color: #2563eb; font-weight: 600;">Home</a>
+      <a href="/items">View Items</a>
+      <a href="/report">Report Item</a>
+    </div>
 
-    <div class="nav-actions" style="display: flex; gap: 10px;">
-      <a href="/login" class="btn btn-outline" id="navLoginBtn" style="background: white; border: 1px solid #cbd5e1; color: #0f172a;">Login</a>
-      <a href="/signup" class="btn btn-primary" id="navSignupBtn">Sign Up</a>
-      <a href="#" class="btn btn-danger" id="navLogoutBtn" style="display:none;">Logout</a>
+    <div style="display: flex; align-items: center; gap: 15px;">
+      
+      <!-- LOGGED OUT VIEW -->
+      <div id="authButtons" style="display: flex; gap: 10px;">
+        <button onclick="openModal('loginModal')" class="btn" style="color:#0f172a; font-weight: 600; background: transparent;">Log In</button>
+        <button onclick="openModal('signupModal')" class="btn btn-primary">Sign Up</button>
+      </div>
+      
+      <!-- LOGGED IN PROFILE VIEW (Sleek Dark Style) -->
+      <div id="profileMenu" class="profile-menu" style="display: none;">
+        <div class="profile-avatar" id="navAvatar">S</div>
+        <div class="dropdown-content">
+          <div class="dropdown-header">
+            <div class="name" id="dropdownName">User Name</div>
+            <div class="id" id="dropdownId">ID: 0000</div>
+          </div>
+          <a href="/dashboard"><i class="fa-solid fa-gauge"></i> My Dashboard</a>
+          <a href="/items"><i class="fa-solid fa-list"></i> Browse Items</a>
+          <a href="/admin" id="navAdminBtn" style="display: none; color: #f87171;"><i class="fa-solid fa-shield"></i> Admin Panel</a>
+          <div class="divider"></div>
+          <a href="#" onclick="logout()" class="logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
+        </div>
+      </div>
     </div>
   </div>
 </header>
 
+<!-- HERO SECTION -->
 <section class="hero">
-  <div class="container hero-grid" style="max-width: 1200px; margin: 0 auto; padding: 0 20px;">
-    <div class="hero-content">
-      <div id="welcomeBanner" style="display:none; margin-bottom: 20px; padding: 15px; background: #dcfce7; border-radius: 8px; border: 1px solid #16a34a; color: #166534; font-weight: 600;">
-        Hello, <span id="userNameDisplay"></span>! Welcome back to CampusFind.
-      </div>
-      <div class="badge"><i class="fa-solid fa-location-dot"></i> Campus-specific lost & found platform</div>
+  <div class="hero-grid">
+    <div>
+      <span style="display: inline-block; background: #e0e7ff; color: #3730a3; padding: 6px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: 600; margin-bottom: 15px;">
+        <i class="fa-solid fa-location-dot"></i> Campus-specific lost & found platform
+      </span>
       <h1>Lost something on campus? <span>Find it faster.</span></h1>
       <p>Report lost and found items, get automatic smart matches based on category, color, location, and date, verify ownership, and track the full recovery process.</p>
+      
       <div class="hero-buttons">
         <a href="/report" class="btn btn-primary">Report Lost Item</a>
         <a href="/report" class="btn btn-accent">Report Found Item</a>
       </div>
-      <form class="search-box" action="/items" method="get" id="searchForm">
-        <select name="category" aria-label="Category">
-          <option value="">Category</option><option>Wallet</option><option>ID Card</option><option>Phone</option><option>Laptop</option><option>Bag</option><option>Keys</option><option>Books</option><option>Clothing</option><option>Accessories</option><option>Other</option>
+
+      <!-- SEARCH BOX -->
+      <form class="search-box" action="/items" method="get">
+        <select name="category">
+          <option value="">Category</option>
+          <option>Wallet</option><option>ID Card</option><option>Phone</option><option>Laptop</option><option>Bag</option><option>Keys</option><option>Books</option><option>Clothing</option><option>Accessories</option><option>Other</option>
         </select>
-        <select name="location" aria-label="Location">
-          <option value="">Campus Location</option><option>Academic Building 1</option><option>Academic Building 2</option><option>Canteen</option><option>Library</option><option>Reception</option><option>Office Room</option><option>Hostel</option>
+        <select name="location">
+          <option value="">Campus Location</option>
+          <option>Academic Building 1</option><option>Academic Building 2</option><option>Canteen</option><option>Library</option><option>Reception</option><option>Office Room</option><option>Hostel</option>
         </select>
-        <input type="date" name="date" aria-label="Date" />
+        <input type="date" name="date" />
         <button type="submit" class="btn btn-primary">Search</button>
       </form>
     </div>
+
+    <!-- RECENT ITEMS -->
     <div class="hero-visual">
       <div class="visual-header">
         <h3><span class="live-dot"></span> Recent Items</h3>
-        <a href="/items">View All</a>
+        <a href="/items" style="font-size: 0.85rem; color: #2563eb; font-weight: 600; text-decoration: none;">View All</a>
       </div>
-      <div id="recentItems"><p style="color: #64748b; font-size: 0.9rem;">Loading recent items...</p></div>
+      <div id="recentItems">
+        <p style="color: #64748b; font-size: 0.9rem;">Loading...</p>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="stats">
-  <div class="container stats-grid" style="max-width: 1200px; margin: 0 auto; padding: 0 20px;">
-    <div class="stat-card"><h3>1,240</h3><p>Items Reported</p></div>
-    <div class="stat-card"><h3>860</h3><p>Items Returned</p></div>
-    <div class="stat-card"><h3>72%</h3><p>Successful Match Rate</p></div>
-    <div class="stat-card"><h3>24/7</h3><p>Online Reporting</p></div>
+<!-- ================= LOGIN MODAL ================= -->
+<div class="modal-overlay" id="loginModal">
+  <div class="modal-content">
+    <button class="close-modal" onclick="closeModal('loginModal')">&times;</button>
+    <h2 class="modal-title">Welcome back</h2>
+    <p class="modal-sub">Sign in to access your dashboard.</p>
+    
+    <form id="loginForm">
+      <div class="form-group">
+        <label>Student ID or Email</label>
+        <input type="text" id="login-id" placeholder="Enter your ID or email" required>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="login-pass" placeholder="Enter your password" required>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width: 100%; padding: 14px; margin-top: 10px;">Sign in</button>
+    </form>
+    
+    <div style="text-align: center; margin-top: 20px; font-size: 0.9rem; color: #64748b;">
+      New here? <a href="#" onclick="switchModal('loginModal', 'signupModal')" style="color: #2563eb; font-weight: 600; text-decoration: none;">Create an account</a>
+    </div>
   </div>
-</section>
+</div>
 
-<footer>
-  <div class="container">
-    <div class="footer-bottom"><span>© 2026 CampusFind. All rights reserved.</span></div>
+<!-- ================= SIGNUP MODAL ================= -->
+<div class="modal-overlay" id="signupModal">
+  <div class="modal-content">
+    <button class="close-modal" onclick="closeModal('signupModal')">&times;</button>
+    <h2 class="modal-title">Create your account</h2>
+    <p class="modal-sub">Join the campus lost & found network.</p>
+    
+    <form id="signupForm">
+      <div class="form-group">
+        <label>Full Name</label>
+        <input type="text" id="signup-name" placeholder="e.g. John Doe" required>
+      </div>
+      <div class="form-group">
+        <label>Student ID</label>
+        <input type="text" id="signup-id" placeholder="e.g. 2024001" required>
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <!-- Changed label and placeholder here -->
+        <input type="email" id="signup-email" placeholder="e.g. johndoe@gmail.com" required>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="signup-pass" placeholder="Create a password" required>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width: 100%; padding: 14px; margin-top: 10px;">Create Account</button>
+    </form>
+    
+    <div style="text-align: center; margin-top: 20px; font-size: 0.9rem; color: #64748b;">
+      Already have an account? <a href="#" onclick="switchModal('signupModal', 'loginModal')" style="color: #2563eb; font-weight: 600; text-decoration: none;">Log in</a>
+    </div>
   </div>
-</footer>
+</div>
 
 <script>
+  // --- UI MODALS ---
+  function openModal(id) { document.getElementById(id).classList.add('active'); }
+  function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+  function switchModal(closeId, openId) { closeModal(closeId); openModal(openId); }
+
+  // --- LOAD USER DATA ---
   const token = localStorage.getItem('token');
   const userName = localStorage.getItem('userName');
   const studentId = localStorage.getItem('studentId');
   const userRole = localStorage.getItem('userRole');
 
   if (token) {
-    document.getElementById('navLoginBtn').style.display = 'none';
-    document.getElementById('navSignupBtn').style.display = 'none';
-    document.getElementById('navLogoutBtn').style.display = 'inline-block';
-    document.getElementById('navDashBtn').style.display = 'inline-block';
-    if (userRole === 'admin') document.getElementById('navAdminBtn').style.display = 'inline-block';
-    if (userName && userName !== "undefined") document.getElementById('userNameDisplay').textContent = userName;
-    else if (studentId) document.getElementById('userNameDisplay').textContent = "Student " + studentId;
-    document.getElementById('welcomeBanner').style.display = 'block';
+    document.getElementById('authButtons').style.display = 'none';
+    document.getElementById('profileMenu').style.display = 'block';
+    
+    // Set Profile Dropdown Data
+    document.getElementById('navAvatar').textContent = userName ? userName.charAt(0).toUpperCase() : 'U';
+    document.getElementById('dropdownName').textContent = userName || 'User';
+    document.getElementById('dropdownId').textContent = 'ID: ' + studentId;
+    if (userRole === 'admin') document.getElementById('navAdminBtn').style.display = 'block';
   }
 
-  document.getElementById('navLogoutBtn').addEventListener('click', function(e) {
-      e.preventDefault();
-      localStorage.clear();
-      window.location.reload();
+  function logout() {
+    localStorage.clear();
+    window.location.reload();
+  }
+
+  // --- LOGIN SUBMIT ---
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('login-id').value;
+    const pass = document.getElementById('login-pass').value;
+    
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ studentId: id, password: pass })
+      });
+      const data = await res.json();
+      
+      if (res.ok) {
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('studentId', data.studentId);
+        localStorage.setItem('userName', data.name);
+        localStorage.setItem('userRole', data.role);
+        window.location.reload();
+      } else {
+        alert(data.message || 'Login failed');
+      }
+    } catch (err) { alert('Server error. Is backend running?'); }
   });
 
-  async function loadRecentItems() {
-      const box = document.getElementById('recentItems');
-      try {
-          const res = await fetch('/api/items');
-          if (!res.ok) throw new Error('Server error');
-          const items = await res.json();
-          const latest = items.slice(0, 3);
-          if (latest.length === 0) {
-              box.innerHTML = '<p style="color:#64748b; font-size:0.9rem;">No items reported yet.</p>';
-              return;
-          }
-          box.innerHTML = latest.map(item => `
-              <div class="match-card">
-                  <div class="match-top">
-                      <span class="match-title">${item.title}</span>
-                      <span class="match-score" style="${item.type === 'lost' ? 'background:#fee2e2; color:#991b1b;' : 'background:#dcfce7; color:#166534;'}">${item.type === 'lost' ? 'Lost' : 'Found'}</span>
-                  </div>
-                  <div class="match-meta">
-                      <span><i class="fa-solid fa-tag"></i> ${item.category}</span>
-                      <span><i class="fa-solid fa-location-dot"></i> ${item.building}</span>
-                  </div>
-              </div>
-          `).join('');
-      } catch (err) {
-          box.innerHTML = '<p style="color:#dc2626; font-size:0.9rem;">Could not load items.</p>';
+  // --- SIGNUP SUBMIT ---
+  document.getElementById('signupForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = document.getElementById('signup-name').value;
+    const id = document.getElementById('signup-id').value;
+    const email = document.getElementById('signup-email').value;
+    const pass = document.getElementById('signup-pass').value;
+    
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, studentId: id, email, password: pass })
+      });
+      const data = await res.json();
+      
+      if (res.ok) {
+        alert('Account created successfully! Check your email for a welcome message.');
+        switchModal('signupModal', 'loginModal');
+      } else {
+        alert(data.message || 'Registration failed');
       }
+    } catch (err) { alert('Server error.'); }
+  });
+
+  // --- LOAD RECENT ITEMS ---
+  async function loadRecentItems() {
+    const box = document.getElementById('recentItems');
+    try {
+      const res = await fetch('/api/items');
+      if (!res.ok) throw new Error('Server error');
+      const items = await res.json();
+      const latest = items.slice(0, 3);
+      
+      if (latest.length === 0) {
+        box.innerHTML = '<p style="color:#64748b; font-size:0.9rem;">No items reported yet.</p>';
+        return;
+      }
+      
+      box.innerHTML = latest.map(item => `
+        <div class="match-card">
+          <div class="match-top">
+            <span class="match-title">${item.title}</span>
+            <span style="font-size: 0.75rem; padding: 4px 10px; border-radius: 20px; font-weight: 600; ${item.type === 'lost' ? 'background:#fee2e2; color:#991b1b;' : 'background:#dcfce7; color:#166534;'}">${item.type.toUpperCase()}</span>
+          </div>
+          <div class="match-meta">
+            <span><i class="fa-solid fa-tag"></i> ${item.category}</span>
+            <span><i class="fa-solid fa-location-dot"></i> ${item.building}</span>
+          </div>
+        </div>
+      `).join('');
+    } catch (err) {
+      box.innerHTML = '<p style="color:#dc2626; font-size:0.9rem;">Could not load items.</p>';
+    }
   }
+  
   loadRecentItems();
 </script>
 </body>
