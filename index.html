@@ -30,6 +30,7 @@
       display: flex; align-items: center; justify-content: center; 
       font-weight: bold; cursor: pointer; font-size: 1.2rem;
       border: 2px solid transparent; transition: all 0.2s;
+      user-select: none;
     }
     .profile-avatar:hover { border-color: #a78bfa; }
     
@@ -40,8 +41,7 @@
       box-shadow: 0 10px 25px rgba(0,0,0,0.3); overflow: hidden; z-index: 1000; 
       border: 1px solid #334155;
     }
-    .profile-menu:hover .dropdown-content { display: block; animation: fadeIn 0.2s ease-out; }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+    /* Note: The hover CSS rule is deleted. We control this with JavaScript now. */
     
     .dropdown-header { padding: 15px 20px; border-bottom: 1px solid #334155; }
     .dropdown-header .name { font-weight: 700; color: #f8fafc; font-size: 1rem; }
@@ -229,7 +229,6 @@
       </div>
       <div class="form-group">
         <label>Email</label>
-        <!-- Changed label and placeholder here -->
         <input type="email" id="signup-email" placeholder="e.g. johndoe@gmail.com" required>
       </div>
       <div class="form-group">
@@ -250,6 +249,26 @@
   function openModal(id) { document.getElementById(id).classList.add('active'); }
   function closeModal(id) { document.getElementById(id).classList.remove('active'); }
   function switchModal(closeId, openId) { closeModal(closeId); openModal(openId); }
+
+  // --- PROFILE DROPDOWN CLICK LOGIC ---
+  const profileMenu = document.getElementById('profileMenu');
+  const profileAvatar = document.getElementById('navAvatar');
+  const dropdownContent = document.querySelector('.dropdown-content');
+
+  if (profileAvatar) {
+    // Toggle menu on click
+    profileAvatar.addEventListener('click', function(e) {
+      e.stopPropagation(); // Prevents the click from immediately closing the menu
+      dropdownContent.style.display = (dropdownContent.style.display === 'block') ? 'none' : 'block';
+    });
+
+    // Close menu when clicking anywhere else on the page
+    document.addEventListener('click', function(e) {
+      if (profileMenu && !profileMenu.contains(e.target)) {
+        dropdownContent.style.display = 'none';
+      }
+    });
+  }
 
   // --- LOAD USER DATA ---
   const token = localStorage.getItem('token');
