@@ -1,11 +1,10 @@
 const express = require('express');
 const mongoose = require('mongoose');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const cors = require('cors');
 const multer = require('multer');
 const axios = require('axios');
 const path = require('path');
+const admin = require('firebase-admin'); // NEW: Firebase Admin
 require('dotenv').config();
 
 const app = express();
@@ -29,44 +28,51 @@ app.use((req, res, next) => {
   next();
 });
 
+// ==========================================
+// FIREBASE ADMIN INITIALIZATION
+// ==========================================
+// We read the JSON string from Render Env and parse it
+try {
+  const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+  admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount)
+  });
+  console.log('✅ Firebase Admin Initialized');
+} catch (error) {
+  console.error('❌ Firebase Admin Initialization Error:', error.message);
+}
+
 const MONGO_URI = process.env.MONGO_URI || "mongodb+srv://sabrinamomotaz404_db_user:Vx23iiVpHeD8Vuh3@campusfindcluster.euliyl8.mongodb.net/campus_lost_found?retryWrites=true&w=majority";
-const JWT_SECRET = process.env.JWT_SECRET || "campusfind_super_secret_key_2026_change_me";
 const HF_API_TOKEN = process.env.HF_TOKEN || "YOUR_HF_API_TOKEN_HERE"; 
 
 mongoose.connect(MONGO_URI)
   .then(() => console.log('✅ MongoDB Connected'))
   .catch(err => console.error('❌ MongoDB Error:', err));
 
+// MODELS
 const User = require('./models/user');
 const Item = require('./models/item');
 
 // ==========================================
-// EMAIL HELPER FUNCTION (Using Brevo API)
+// EMAIL HELPER (Brevo)
 // ==========================================
 async function sendEmail(to, subject, html) {
   const BREVO_API_KEY = process.env.BREVO_API_KEY;
-  const SENDER_EMAIL = process.env.EMAIL_USER; // Read from Render Environment Variables
+  const SENDER_EMAIL = process.env.EMAIL_USER;
 
-  // If API key is missing, just log to console (for local testing)
   if (!BREVO_API_KEY || !SENDER_EMAIL) {
-    console.log(`[EMAIL SIMULATION] To: ${to} | Subject: ${subject} | Body: ${html}`);
+    console.log(`[EMAIL SIMULATION] To: ${to} | Subject: ${subject}`);
     return;
   }
 
   try {
     await axios.post('https://api.brevo.com/v3/smtp/email', {
-      sender: {
-        name: "CampusFind",
-        email: SENDER_EMAIL // Must match the email you verified in Brevo
-      },
+      sender: { name: "CampusFind", email: SENDER_EMAIL },
       to: [{ email: to }],
       subject: subject,
       htmlContent: html
     }, {
-      headers: {
-        'api-key': BREVO_API_KEY,
-        'Content-Type': 'application/json'
-      }
+      headers: { 'api-key': BREVO_API_KEY, 'Content-Type': 'application/json' }
     });
     console.log(`✅ Email sent to ${to} via Brevo`);
   } catch (error) {
@@ -85,57 +91,98 @@ async function getAIMatchPercentage(item1, item2) {
       { inputs: { source_sentence: text1, sentences: [text2] } }, 
       { headers: { "Authorization": `Bearer ${HF_API_TOKEN}`, "Content-Type": "application/json" } });
     return Math.round(response.data[0] * 100);
-  } catch (e) { return 50; } // fallback
+  } catch (e) { return 50; }
 }
 
 // ==========================================
-// AUTHENTICATION ROUTES
+// AUTHENTICATION ROUTES (REFACTORED FOR FIREBASE)
 // ==========================================
+
+// 1. REGISTER (Creates user in Firebase, then saves to MongoDB)
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { name, studentId, email, password } = req.body;
     
-    if (await User.findOne({ studentId })) return res.status(400).json({ message: "Student ID already exists" });
-    if (await User.findOne({ email })) return res.status(400).json({ message: "Email already exists" });
+    // Check MongoDB for duplicate Student ID
+    if (await User.findOne({ studentId })) {
+      return res.status(400).json({ message: "Student ID already exists" });
+    }
 
-    const salt = await bcrypt.genSalt(10);
-    const newUser = new User({ name, studentId, email, password: await bcrypt.hash(password, salt), role: 'student' });
+    // Create user in Firebase
+    const userRecord = await admin.auth().createUser({
+      email: email,
+      password: password,
+      displayName: name,
+      emailVerified: false
+    });
+
+    // Generate Verification Link via Firebase Admin
+    // This creates the secure link (like your friend's Firebase link)
+    const verificationLink = await admin.auth().generateEmailVerificationLink(email);
+
+    // Save extra data (Student ID) to MongoDB, linking by Firebase UID
+    const newUser = new User({ 
+      name, 
+      studentId, 
+      email, 
+      firebaseUid: userRecord.uid, // Store Firebase ID for reference
+      role: 'student' 
+    });
     await newUser.save();
 
-    // Send Welcome Email with Verification Link
-    sendEmail(email, "Welcome to CampusFind! 🎉", `
+    // Send Email via Brevo with the Firebase Verification Link
+    sendEmail(email, "Verify your CampusFind email! 📧", `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e2e8f0; border-radius: 10px;">
         <h2 style="color: #2563eb;">Welcome to CampusFind, ${name}!</h2>
-        <p>Your account has been successfully created with Student ID: <b>${studentId}</b>.</p>
-        <p>You can now report lost items, find found items, and use our AI matching system.</p>
-        <p>Please click the button below to verify your email address and access your dashboard:</p>
-        <a href="https://campusfind-xm6z.onrender.com/login" style="display: inline-block; padding: 12px 24px; background: #2563eb; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; margin: 20px 0;">Verify Email & Log In</a>
+        <p>Your account has been created. Please verify your email address to start using the app.</p>
+        <p>Click the button below to verify your email. This link is secure and unique to you.</p>
+        <a href="${verificationLink}" style="display: inline-block; padding: 12px 24px; background: #2563eb; color: white; text-decoration: none; border-radius: 5px; font-weight: bold; margin: 20px 0;">Verify Email Address</a>
         <p style="font-size: 0.8rem; color: #64748b;">If you didn't create this account, you can safely ignore this email.</p>
       </div>
     `);
 
-    res.status(201).json({ message: "User registered successfully" });
+    res.status(201).json({ message: "User registered successfully. Please check your email." });
   } catch (err) { 
-    console.error(err);
+    console.error("Firebase Register Error:", err);
+    // Handle Firebase specific errors (like email already in use)
+    if (err.code === 'auth/email-already-exists') {
+      return res.status(400).json({ message: "Email already exists" });
+    }
     res.status(500).json({ message: "Failed to register user" }); 
   }
 });
 
+// 2. LOGIN (Verifies Firebase ID Token sent from Frontend)
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { studentId, password } = req.body;
-    const user = await User.findOne({ $or: [{ studentId: studentId }, { email: studentId }] });
+    const { idToken } = req.body; // Frontend sends the Firebase ID Token
+
+    // Verify the token with Firebase Admin
+    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    const firebaseUid = decodedToken.uid;
+
+    // Find the user in MongoDB to get their Student ID and Role
+    const user = await User.findOne({ firebaseUid: firebaseUid });
     
-    if (!user || !(await bcrypt.compare(password, user.password))) {
-      return res.status(400).json({ message: "Invalid credentials" });
+    if (!user) {
+      return res.status(404).json({ message: "User record not found in database." });
     }
-    const token = jwt.sign({ userId: user._id, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
-    res.json({ token, studentId: user.studentId, name: user.name, email: user.email, role: user.role });
-  } catch (err) { res.status(500).json({ message: "Server error" }); }
+
+    // Return the user data (no JWT needed, Firebase handles auth on frontend)
+    res.json({ 
+      studentId: user.studentId, 
+      name: user.name, 
+      email: user.email, 
+      role: user.role 
+    });
+  } catch (err) { 
+    console.error("Login Verification Error:", err);
+    res.status(401).json({ message: "Invalid or expired token" }); 
+  }
 });
 
 // ==========================================
-// ITEMS ROUTES
+// ITEMS ROUTES (Same as before)
 // ==========================================
 app.post('/api/items', upload.single('photo'), async (req, res) => {
   try {
@@ -192,9 +239,6 @@ app.delete('/api/items/:id', async (req, res) => {
   } catch (err) { res.status(500).json({ message: "Error" }); }
 });
 
-// ==========================================
-// CLAIMS & EMAILS ROUTES
-// ==========================================
 app.put('/api/items/:id/claim', async (req, res) => {
   try {
     const { requester } = req.body;
@@ -205,7 +249,6 @@ app.put('/api/items/:id/claim', async (req, res) => {
     item.claimRequestedBy = requester;
     await item.save();
 
-    // Send Email to the Reporter
     const reporter = await User.findOne({ studentId: item.reportedBy });
     const claimer = await User.findOne({ studentId: requester });
     if (reporter && reporter.email) {
@@ -231,7 +274,6 @@ app.put('/api/items/:id/approve', async (req, res) => {
     item.status = 'claimed';
     await item.save();
 
-    // Send Email to the Claimer
     const claimer = await User.findOne({ studentId: item.claimRequestedBy });
     if (claimer && claimer.email) {
       sendEmail(claimer.email, "Your claim was approved! 🎉", `
@@ -280,15 +322,10 @@ app.get('/api/items/:id/photo', async (req, res) => {
   } catch (err) { res.status(500).json({ message: "Error" }); }
 });
 
-// ==========================================
-// ADMIN ROUTES
-// ==========================================
+// ADMIN
 app.get('/api/admin/users', async (req, res) => { try { res.json(await User.find().select('-password')); } catch (err) { res.status(500).json({ message: "Error" }); } });
 app.get('/api/admin/items', async (req, res) => { try { res.json(await Item.find().select('-photo').sort({ createdAt: -1 })); } catch (err) { res.status(500).json({ message: "Error" }); } });
 app.delete('/api/admin/items/:id', async (req, res) => { try { await Item.findByIdAndDelete(req.params.id); res.json({ message: "Deleted" }); } catch (err) { res.status(500).json({ message: "Error" }); } });
 
-// ==========================================
-// START SERVER
-// ==========================================
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, '0.0.0.0', () => { console.log(`🚀 Server running on port ${PORT}`); });
