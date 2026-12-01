@@ -12,7 +12,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
-    // YOUR ACTUAL FIREBASE CONFIG
+    // YOUR FIREBASE CONFIG
     const firebaseConfig = {
       apiKey: "AIzaSyDEQTDQ4tvfYSqeHVgy5wRUyHOi7xFOGIY",
       authDomain: "campusfind-15980.firebaseapp.com",
@@ -26,7 +26,6 @@
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
 
-    // Expose to global scope
     window.firebaseAuth = auth;
     window.firebaseCreateUser = createUserWithEmailAndPassword;
     window.firebaseSignIn = signInWithEmailAndPassword;
@@ -49,8 +48,10 @@
             localStorage.setItem('userName', data.name);
             localStorage.setItem('userRole', data.role);
             updateUIForLoggedInUser(data.name, data.studentId, data.role);
+          } else {
+            updateUIForLoggedOutUser();
           }
-        } catch (err) { console.error("Backend login failed", err); }
+        } catch (err) { console.error(err); updateUIForLoggedOutUser(); }
       } else {
         localStorage.clear();
         updateUIForLoggedOutUser();
@@ -314,6 +315,7 @@
     try {
       await window.firebaseSignIn(window.firebaseAuth, email, pass);
       closeModal('loginModal');
+      window.location.reload(); 
     } catch (err) {
       alert("Login failed: " + err.message);
     }
@@ -333,12 +335,7 @@
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          firebaseUid: user.uid, 
-          name: name, 
-          studentId: id, 
-          email: email 
-        })
+        body: JSON.stringify({ firebaseUid: user.uid, name: name, studentId: id, email: email })
       });
 
       const data = await res.json();
@@ -346,6 +343,7 @@
       if (res.ok) {
         alert('Account created successfully! Check your email for a verification link.');
         closeModal('signupModal');
+        window.location.reload();
       } else {
         alert(data.message || 'Registration failed in database.');
       }
