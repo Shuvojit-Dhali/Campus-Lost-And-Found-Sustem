@@ -6,11 +6,77 @@
   <title>Campus Lost & Found System</title>
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Firebase SDK -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+    // YOUR ACTUAL FIREBASE CONFIG
+    const firebaseConfig = {
+      apiKey: "AIzaSyDEQTDQ4tvfYSqeHVgy5wRUyHOi7xFOGIY",
+      authDomain: "campusfind-15980.firebaseapp.com",
+      projectId: "campusfind-15980",
+      storageBucket: "campusfind-15980.firebasestorage.app",
+      messagingSenderId: "912303117948",
+      appId: "1:912303117948:web:2530cfe37683adaf34dbf9",
+      measurementId: "G-J0MMPNX6Q8"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    // Expose to global scope
+    window.firebaseAuth = auth;
+    window.firebaseCreateUser = createUserWithEmailAndPassword;
+    window.firebaseSignIn = signInWithEmailAndPassword;
+    window.firebaseSignOut = signOut;
+
+    // Check Auth State
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        try {
+          const idToken = await user.getIdToken();
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken })
+          });
+          
+          if (res.ok) {
+            const data = await res.json();
+            localStorage.setItem('studentId', data.studentId);
+            localStorage.setItem('userName', data.name);
+            localStorage.setItem('userRole', data.role);
+            updateUIForLoggedInUser(data.name, data.studentId, data.role);
+          }
+        } catch (err) { console.error("Backend login failed", err); }
+      } else {
+        localStorage.clear();
+        updateUIForLoggedOutUser();
+      }
+    });
+
+    function updateUIForLoggedInUser(name, studentId, role) {
+      document.getElementById('authButtons').style.display = 'none';
+      document.getElementById('profileMenu').style.display = 'block';
+      document.getElementById('navAvatar').textContent = name ? name.charAt(0).toUpperCase() : 'U';
+      document.getElementById('dropdownName').textContent = name || 'User';
+      document.getElementById('dropdownId').textContent = 'ID: ' + studentId;
+      if (role === 'admin') document.getElementById('navAdminBtn').style.display = 'block';
+    }
+
+    function updateUIForLoggedOutUser() {
+      document.getElementById('authButtons').style.display = 'flex';
+      document.getElementById('profileMenu').style.display = 'none';
+    }
+  </script>
+
   <style>
-    /* --- BASE STYLES (Kept light and clean) --- */
+    /* --- BASE STYLES --- */
     body { background: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 0; }
     
-    /* --- TOP NAVBAR (Sleek & Modern) --- */
+    /* --- TOP NAVBAR --- */
     header { background: #ffffff; border-bottom: 1px solid #e2e8f0; padding: 12px 0; position: sticky; top: 0; z-index: 100; }
     .navbar { display: flex; justify-content: space-between; align-items: center; max-width: 1200px; margin: 0 auto; padding: 0 20px; }
     .logo { text-decoration: none; font-size: 1.4rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px; }
@@ -20,40 +86,28 @@
     .nav-links a { text-decoration: none; color: #475569; font-weight: 500; font-size: 0.95rem; transition: color 0.2s; }
     .nav-links a:hover { color: #2563eb; }
 
-    /* --- PROFILE DROPDOWN (Comix Style) --- */
+    /* --- PROFILE DROPDOWN --- */
     .profile-menu { position: relative; display: inline-block; }
     .profile-avatar { 
-      width: 42px; height: 42px; 
-      background: #1e293b; /* Dark sleek background */
-      color: #a78bfa; /* Purple accent */
-      border-radius: 50%; 
-      display: flex; align-items: center; justify-content: center; 
-      font-weight: bold; cursor: pointer; font-size: 1.2rem;
-      border: 2px solid transparent; transition: all 0.2s;
-      user-select: none;
+      width: 42px; height: 42px; background: #1e293b; color: #a78bfa; border-radius: 50%; 
+      display: flex; align-items: center; justify-content: center; font-weight: bold; cursor: pointer; font-size: 1.2rem;
+      border: 2px solid transparent; transition: all 0.2s; user-select: none;
     }
     .profile-avatar:hover { border-color: #a78bfa; }
-    
     .dropdown-content { 
-      display: none; position: absolute; right: 0; top: 55px; 
-      background: #1e293b; /* Dark menu */
-      min-width: 240px; border-radius: 12px; 
-      box-shadow: 0 10px 25px rgba(0,0,0,0.3); overflow: hidden; z-index: 1000; 
-      border: 1px solid #334155;
+      display: none; position: absolute; right: 0; top: 55px; background: #1e293b; min-width: 240px; 
+      border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.3); overflow: hidden; z-index: 1000; border: 1px solid #334155;
     }
-    /* Note: The hover CSS rule is deleted. We control this with JavaScript now. */
-    
     .dropdown-header { padding: 15px 20px; border-bottom: 1px solid #334155; }
     .dropdown-header .name { font-weight: 700; color: #f8fafc; font-size: 1rem; }
     .dropdown-header .id { font-size: 0.8rem; color: #94a3b8; margin-top: 2px; }
-    
     .dropdown-content a { display: flex; align-items: center; gap: 10px; padding: 12px 20px; text-decoration: none; color: #cbd5e1; font-size: 0.9rem; font-weight: 500; transition: background 0.2s; }
     .dropdown-content a:hover { background: #334155; color: #fff; }
     .dropdown-content .divider { height: 1px; background: #334155; margin: 4px 0; }
     .dropdown-content .logout { color: #f87171; }
     .dropdown-content .logout:hover { background: #7f1d1d; color: #fecaca; }
 
-    /* --- HERO & MODALS (Kept Light) --- */
+    /* --- HERO & MODALS --- */
     .hero { padding: 60px 0; background: #f8fafc; }
     .hero-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; align-items: center; max-width: 1200px; margin: 0 auto; padding: 0 20px; }
     .hero h1 { font-size: 3.2rem; line-height: 1.1; margin-bottom: 20px; color: #0f172a; }
@@ -98,7 +152,7 @@
     @media (max-width: 768px) {
       .hero-grid { grid-template-columns: 1fr; }
       .hero h1 { font-size: 2.2rem; }
-      .nav-links { display: none; } /* Hide middle links on mobile to save space */
+      .nav-links { display: none; }
     }
   </style>
 </head>
@@ -106,25 +160,20 @@
 
 <header>
   <div class="navbar">
-    <a href="/" class="logo">
-      <span class="logo-icon">Q</span> CampusFind
-    </a>
-
+    <a href="/" class="logo"><span class="logo-icon">Q</span> CampusFind</a>
     <div class="nav-links">
       <a href="/" style="color: #2563eb; font-weight: 600;">Home</a>
       <a href="/items">View Items</a>
       <a href="/report">Report Item</a>
     </div>
-
     <div style="display: flex; align-items: center; gap: 15px;">
-      
       <!-- LOGGED OUT VIEW -->
       <div id="authButtons" style="display: flex; gap: 10px;">
         <button onclick="openModal('loginModal')" class="btn" style="color:#0f172a; font-weight: 600; background: transparent;">Log In</button>
         <button onclick="openModal('signupModal')" class="btn btn-primary">Sign Up</button>
       </div>
       
-      <!-- LOGGED IN PROFILE VIEW (Sleek Dark Style) -->
+      <!-- LOGGED IN PROFILE VIEW -->
       <div id="profileMenu" class="profile-menu" style="display: none;">
         <div class="profile-avatar" id="navAvatar">S</div>
         <div class="dropdown-content">
@@ -136,14 +185,13 @@
           <a href="/items"><i class="fa-solid fa-list"></i> Browse Items</a>
           <a href="/admin" id="navAdminBtn" style="display: none; color: #f87171;"><i class="fa-solid fa-shield"></i> Admin Panel</a>
           <div class="divider"></div>
-          <a href="#" onclick="logout()" class="logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
+          <a href="#" onclick="handleLogout()" class="logout"><i class="fa-solid fa-arrow-right-from-bracket"></i> Logout</a>
         </div>
       </div>
     </div>
   </div>
 </header>
 
-<!-- HERO SECTION -->
 <section class="hero">
   <div class="hero-grid">
     <div>
@@ -152,13 +200,10 @@
       </span>
       <h1>Lost something on campus? <span>Find it faster.</span></h1>
       <p>Report lost and found items, get automatic smart matches based on category, color, location, and date, verify ownership, and track the full recovery process.</p>
-      
       <div class="hero-buttons">
         <a href="/report" class="btn btn-primary">Report Lost Item</a>
         <a href="/report" class="btn btn-accent">Report Found Item</a>
       </div>
-
-      <!-- SEARCH BOX -->
       <form class="search-box" action="/items" method="get">
         <select name="category">
           <option value="">Category</option>
@@ -172,16 +217,12 @@
         <button type="submit" class="btn btn-primary">Search</button>
       </form>
     </div>
-
-    <!-- RECENT ITEMS -->
     <div class="hero-visual">
       <div class="visual-header">
         <h3><span class="live-dot"></span> Recent Items</h3>
         <a href="/items" style="font-size: 0.85rem; color: #2563eb; font-weight: 600; text-decoration: none;">View All</a>
       </div>
-      <div id="recentItems">
-        <p style="color: #64748b; font-size: 0.9rem;">Loading...</p>
-      </div>
+      <div id="recentItems"><p style="color: #64748b; font-size: 0.9rem;">Loading...</p></div>
     </div>
   </div>
 </section>
@@ -192,11 +233,10 @@
     <button class="close-modal" onclick="closeModal('loginModal')">&times;</button>
     <h2 class="modal-title">Welcome back</h2>
     <p class="modal-sub">Sign in to access your dashboard.</p>
-    
     <form id="loginForm">
       <div class="form-group">
-        <label>Student ID or Email</label>
-        <input type="text" id="login-id" placeholder="Enter your ID or email" required>
+        <label>Email</label>
+        <input type="email" id="login-email" placeholder="Enter your email" required>
       </div>
       <div class="form-group">
         <label>Password</label>
@@ -204,7 +244,6 @@
       </div>
       <button type="submit" class="btn btn-primary" style="width: 100%; padding: 14px; margin-top: 10px;">Sign in</button>
     </form>
-    
     <div style="text-align: center; margin-top: 20px; font-size: 0.9rem; color: #64748b;">
       New here? <a href="#" onclick="switchModal('loginModal', 'signupModal')" style="color: #2563eb; font-weight: 600; text-decoration: none;">Create an account</a>
     </div>
@@ -217,7 +256,6 @@
     <button class="close-modal" onclick="closeModal('signupModal')">&times;</button>
     <h2 class="modal-title">Create your account</h2>
     <p class="modal-sub">Join the campus lost & found network.</p>
-    
     <form id="signupForm">
       <div class="form-group">
         <label>Full Name</label>
@@ -233,91 +271,54 @@
       </div>
       <div class="form-group">
         <label>Password</label>
-        <input type="password" id="signup-pass" placeholder="Create a password" required>
+        <input type="password" id="signup-pass" placeholder="Create a password (min 6 chars)" required minlength="6">
       </div>
       <button type="submit" class="btn btn-primary" style="width: 100%; padding: 14px; margin-top: 10px;">Create Account</button>
     </form>
-    
     <div style="text-align: center; margin-top: 20px; font-size: 0.9rem; color: #64748b;">
       Already have an account? <a href="#" onclick="switchModal('signupModal', 'loginModal')" style="color: #2563eb; font-weight: 600; text-decoration: none;">Log in</a>
     </div>
   </div>
 </div>
 
+<!-- ================= UI LOGIC ================= -->
 <script>
-  // --- UI MODALS ---
   function openModal(id) { document.getElementById(id).classList.add('active'); }
   function closeModal(id) { document.getElementById(id).classList.remove('active'); }
   function switchModal(closeId, openId) { closeModal(closeId); openModal(openId); }
 
-  // --- PROFILE DROPDOWN CLICK LOGIC ---
   const profileMenu = document.getElementById('profileMenu');
   const profileAvatar = document.getElementById('navAvatar');
   const dropdownContent = document.querySelector('.dropdown-content');
-
   if (profileAvatar) {
-    // Toggle menu on click
     profileAvatar.addEventListener('click', function(e) {
-      e.stopPropagation(); // Prevents the click from immediately closing the menu
+      e.stopPropagation();
       dropdownContent.style.display = (dropdownContent.style.display === 'block') ? 'none' : 'block';
     });
-
-    // Close menu when clicking anywhere else on the page
     document.addEventListener('click', function(e) {
-      if (profileMenu && !profileMenu.contains(e.target)) {
-        dropdownContent.style.display = 'none';
-      }
+      if (profileMenu && !profileMenu.contains(e.target)) dropdownContent.style.display = 'none';
     });
   }
 
-  // --- LOAD USER DATA ---
-  const token = localStorage.getItem('token');
-  const userName = localStorage.getItem('userName');
-  const studentId = localStorage.getItem('studentId');
-  const userRole = localStorage.getItem('userRole');
-
-  if (token) {
-    document.getElementById('authButtons').style.display = 'none';
-    document.getElementById('profileMenu').style.display = 'block';
-    
-    // Set Profile Dropdown Data
-    document.getElementById('navAvatar').textContent = userName ? userName.charAt(0).toUpperCase() : 'U';
-    document.getElementById('dropdownName').textContent = userName || 'User';
-    document.getElementById('dropdownId').textContent = 'ID: ' + studentId;
-    if (userRole === 'admin') document.getElementById('navAdminBtn').style.display = 'block';
-  }
-
-  function logout() {
+  window.handleLogout = async function() {
+    await window.firebaseSignOut(window.firebaseAuth);
     localStorage.clear();
     window.location.reload();
-  }
+  };
 
-  // --- LOGIN SUBMIT ---
   document.getElementById('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const id = document.getElementById('login-id').value;
+    const email = document.getElementById('login-email').value;
     const pass = document.getElementById('login-pass').value;
     
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentId: id, password: pass })
-      });
-      const data = await res.json();
-      
-      if (res.ok) {
-        localStorage.setItem('token', data.token);
-        localStorage.setItem('studentId', data.studentId);
-        localStorage.setItem('userName', data.name);
-        localStorage.setItem('userRole', data.role);
-        window.location.reload();
-      } else {
-        alert(data.message || 'Login failed');
-      }
-    } catch (err) { alert('Server error. Is backend running?'); }
+      await window.firebaseSignIn(window.firebaseAuth, email, pass);
+      closeModal('loginModal');
+    } catch (err) {
+      alert("Login failed: " + err.message);
+    }
   });
 
-  // --- SIGNUP SUBMIT ---
   document.getElementById('signupForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('signup-name').value;
@@ -326,22 +327,33 @@
     const pass = document.getElementById('signup-pass').value;
     
     try {
+      const userCredential = await window.firebaseCreateUser(window.firebaseAuth, email, pass);
+      const user = userCredential.user;
+
       const res = await fetch('/api/auth/register', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, studentId: id, email, password: pass })
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          firebaseUid: user.uid, 
+          name: name, 
+          studentId: id, 
+          email: email 
+        })
       });
+
       const data = await res.json();
       
       if (res.ok) {
-        alert('Account created successfully! Check your email for a welcome message.');
-        switchModal('signupModal', 'loginModal');
+        alert('Account created successfully! Check your email for a verification link.');
+        closeModal('signupModal');
       } else {
-        alert(data.message || 'Registration failed');
+        alert(data.message || 'Registration failed in database.');
       }
-    } catch (err) { alert('Server error.'); }
+    } catch (err) {
+      alert("Signup failed: " + err.message);
+    }
   });
 
-  // --- LOAD RECENT ITEMS ---
   async function loadRecentItems() {
     const box = document.getElementById('recentItems');
     try {
@@ -349,12 +361,10 @@
       if (!res.ok) throw new Error('Server error');
       const items = await res.json();
       const latest = items.slice(0, 3);
-      
       if (latest.length === 0) {
         box.innerHTML = '<p style="color:#64748b; font-size:0.9rem;">No items reported yet.</p>';
         return;
       }
-      
       box.innerHTML = latest.map(item => `
         <div class="match-card">
           <div class="match-top">
@@ -371,7 +381,6 @@
       box.innerHTML = '<p style="color:#dc2626; font-size:0.9rem;">Could not load items.</p>';
     }
   }
-  
   loadRecentItems();
 </script>
 </body>

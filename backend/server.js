@@ -31,7 +31,6 @@ app.use((req, res, next) => {
 // ==========================================
 // FIREBASE ADMIN INITIALIZATION
 // ==========================================
-// We read the JSON string from Render Env and parse it
 try {
   const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
   admin.initializeApp({
@@ -101,20 +100,17 @@ async function getAIMatchPercentage(item1, item2) {
 // 1. REGISTER (Creates user in Firebase, then saves to MongoDB)
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const { name, studentId, email, password } = req.body;
+    // Note: We receive 'firebaseUid' from the frontend now, not the password
+    const { firebaseUid, name, studentId, email } = req.body;
     
     // Check MongoDB for duplicate Student ID
     if (await User.findOne({ studentId })) {
       return res.status(400).json({ message: "Student ID already exists" });
     }
-
-    // Create user in Firebase
-    const userRecord = await admin.auth().createUser({
-      email: email,
-      password: password,
-      displayName: name,
-      emailVerified: false
-    });
+    // Check MongoDB for duplicate Email
+    if (await User.findOne({ email })) {
+      return res.status(400).json({ message: "Email already registered." });
+    }
 
     // Generate Verification Link via Firebase Admin
     // This creates the secure link (like your friend's Firebase link)
@@ -125,7 +121,7 @@ app.post('/api/auth/register', async (req, res) => {
       name, 
       studentId, 
       email, 
-      firebaseUid: userRecord.uid, // Store Firebase ID for reference
+      firebaseUid: firebaseUid, // <--- FIXED: Saving the UID sent from frontend
       role: 'student' 
     });
     await newUser.save();
@@ -146,7 +142,7 @@ app.post('/api/auth/register', async (req, res) => {
     console.error("Firebase Register Error:", err);
     // Handle Firebase specific errors (like email already in use)
     if (err.code === 'auth/email-already-exists') {
-      return res.status(400).json({ message: "Email already exists" });
+      return res.status(400).json({ message: "Email already exists in Firebase" });
     }
     res.status(500).json({ message: "Failed to register user" }); 
   }
