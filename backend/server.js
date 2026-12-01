@@ -4,7 +4,8 @@ const cors = require('cors');
 const multer = require('multer');
 const axios = require('axios');
 const path = require('path');
-const admin = require('firebase-admin'); // NEW: Firebase Admin
+const { initializeApp, cert } = require('firebase-admin/app'); // FIXED: Modern import
+const { getAuth } = require('firebase-admin/auth'); // FIXED: Modern import
 require('dotenv').config();
 
 const app = express();
@@ -29,12 +30,12 @@ app.use((req, res, next) => {
 });
 
 // ==========================================
-// FIREBASE ADMIN INITIALIZATION
+// FIREBASE ADMIN INITIALIZATION (FIXED)
 // ==========================================
 try {
   const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-  admin.initializeApp({
-    credential: admin.credential.cert(serviceAccount)
+  initializeApp({
+    credential: cert(serviceAccount)
   });
   console.log('✅ Firebase Admin Initialized');
 } catch (error) {
@@ -100,28 +101,21 @@ async function getAIMatchPercentage(item1, item2) {
 // 1. REGISTER (Creates user in Firebase, then saves to MongoDB)
 app.post('/api/auth/register', async (req, res) => {
   try {
-    // Note: We receive 'firebaseUid' from the frontend now, not the password
     const { firebaseUid, name, studentId, email } = req.body;
     
-    // Check MongoDB for duplicate Student ID
-    if (await User.findOne({ studentId })) {
-      return res.status(400).json({ message: "Student ID already exists" });
-    }
-    // Check MongoDB for duplicate Email
-    if (await User.findOne({ email })) {
-      return res.status(400).json({ message: "Email already registered." });
-    }
+    // Check MongoDB for duplicate Student ID or Email
+    if (await User.findOne({ studentId })) return res.status(400).json({ message: "Student ID already exists" });
+    if (await User.findOne({ email })) return res.status(400).json({ message: "Email already registered." });
 
     // Generate Verification Link via Firebase Admin
-    // This creates the secure link (like your friend's Firebase link)
-    const verificationLink = await admin.auth().generateEmailVerificationLink(email);
+    const verificationLink = await getAuth().generateEmailVerificationLink(email);
 
     // Save extra data (Student ID) to MongoDB, linking by Firebase UID
     const newUser = new User({ 
       name, 
       studentId, 
       email, 
-      firebaseUid: firebaseUid, // <--- FIXED: Saving the UID sent from frontend
+      firebaseUid: firebaseUid,
       role: 'student' 
     });
     await newUser.save();
@@ -140,7 +134,6 @@ app.post('/api/auth/register', async (req, res) => {
     res.status(201).json({ message: "User registered successfully. Please check your email." });
   } catch (err) { 
     console.error("Firebase Register Error:", err);
-    // Handle Firebase specific errors (like email already in use)
     if (err.code === 'auth/email-already-exists') {
       return res.status(400).json({ message: "Email already exists in Firebase" });
     }
@@ -151,20 +144,19 @@ app.post('/api/auth/register', async (req, res) => {
 // 2. LOGIN (Verifies Firebase ID Token sent from Frontend)
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { idToken } = req.body; // Frontend sends the Firebase ID Token
+    const { idToken } = req.body;
 
     // Verify the token with Firebase Admin
-    const decodedToken = await admin.auth().verifyIdToken(idToken);
+    const decodedToken = await getAuth().verifyIdToken(idToken);
     const firebaseUid = decodedToken.uid;
 
-    // Find the user in MongoDB to get their Student ID and Role
+    // Find the user in MongoDB
     const user = await User.findOne({ firebaseUid: firebaseUid });
     
     if (!user) {
       return res.status(404).json({ message: "User record not found in database." });
     }
 
-    // Return the user data (no JWT needed, Firebase handles auth on frontend)
     res.json({ 
       studentId: user.studentId, 
       name: user.name, 
