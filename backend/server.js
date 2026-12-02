@@ -1,3 +1,4 @@
+
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -17,6 +18,10 @@ app.use(express.static(path.join(__dirname, '../')));
 
 const User = require('./models/user');
 const Item = require('./models/item');
+
+// ==========================================
+// DATABASE AND FIREBASE CONNECTION
+// ==========================================
 
 if (!process.env.MONGO_URI) {
   throw new Error('MONGO_URI is missing');
@@ -43,6 +48,10 @@ mongoose.connect(process.env.MONGO_URI)
     process.exit(1);
   });
 
+// ==========================================
+// PAGE ROUTING
+// ==========================================
+
 app.use((req, res, next) => {
   if (req.path.endsWith('.html')) {
     return res.redirect(301, req.path.slice(0, -5));
@@ -63,6 +72,10 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+// ==========================================
+// EMAIL CONFIGURATION
+// ==========================================
 
 const HF_API_TOKEN = process.env.HF_TOKEN || '';
 
@@ -99,12 +112,20 @@ async function sendEmail(to, subject, html) {
   }
 }
 
+// ==========================================
+// FILE UPLOAD
+// ==========================================
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: 5 * 1024 * 1024
   }
 });
+
+// ==========================================
+// FIREBASE TOKEN VERIFICATION
+// ==========================================
 
 async function verifyFirebaseToken(idToken) {
   if (!idToken) {
@@ -115,10 +136,74 @@ async function verifyFirebaseToken(idToken) {
 }
 
 // ==========================================
-// AUTHENTICATION
+// AUTHENTICATION MIDDLEWARE
 // ==========================================
 
-// Check student ID before Firebase login
+async function requireAuth(req, res, next) {
+  try {
+    const authorization = req.headers.authorization || '';
+
+    if (!authorization.startsWith('Bearer ')) {
+      return res.status(401).json({
+        message: 'Authentication required'
+      });
+    }
+
+    const idToken = authorization.substring(7);
+    const decodedToken = await verifyFirebaseToken(idToken);
+
+    const firebaseUser = await firebaseAuth.getUser(decodedToken.uid);
+
+    if (!firebaseUser.emailVerified) {
+      return res.status(403).json({
+        message: 'Please verify your email before continuing.'
+      });
+    }
+
+    // Get the actual user and role from MongoDB.
+    const user = await User.findOne({
+      firebaseUid: decodedToken.uid
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        message: 'User profile not found'
+      });
+    }
+
+    req.user = user;
+    req.firebaseUser = decodedToken;
+
+    next();
+
+  } catch (error) {
+    console.error('Authentication middleware:', error.message);
+
+    return res.status(401).json({
+      message: 'Invalid or expired login session'
+    });
+  }
+}
+
+// ==========================================
+// ADMIN AUTHORIZATION
+// ==========================================
+
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({
+      message: 'Administrator access denied'
+    });
+  }
+
+  next();
+}
+
+// ==========================================
+// AUTHENTICATION ROUTES
+// ==========================================
+
+// Check student ID before Firebase login.
 app.post('/api/auth/lookup-student', async (req, res) => {
   try {
     const studentId = String(req.body.studentId || '').trim();
@@ -143,13 +228,14 @@ app.post('/api/auth/lookup-student', async (req, res) => {
 
   } catch (error) {
     console.error(error);
+
     res.status(500).json({
       message: 'Unable to find student'
     });
   }
 });
 
-// Register user
+// Register user.
 app.post('/api/auth/register', async (req, res) => {
   try {
     const {
@@ -221,7 +307,7 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-// Login using Firebase ID token
+// Login using Firebase ID token.
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { idToken } = req.body;
@@ -261,6 +347,17 @@ app.post('/api/auth/login', async (req, res) => {
       message: 'Authentication failed. Please login again.'
     });
   }
+});
+
+// Check the currently logged-in user.
+// Used by admin.html to verify administrator access.
+app.get('/api/auth/me', requireAuth, (req, res) => {
+  res.json({
+    name: req.user.name,
+    studentId: req.user.studentId,
+    email: req.user.email,
+    role: req.user.role
+  });
 });
 
 // ==========================================
@@ -383,6 +480,7 @@ app.get('/api/items/my-claims/:studentId', async (req, res) => {
 app.get('/api/items/matches/:studentId', async (req, res) => {
   try {
     const studentId = req.params.studentId;
+
     const myItems = await Item.find({
       reportedBy: studentId,
       status: 'open'
@@ -392,6 +490,7 @@ app.get('/api/items/matches/:studentId', async (req, res) => {
 
     for (const myItem of myItems) {
       const oppositeType = myItem.type === 'lost' ? 'found' : 'lost';
+
       const potentialMatches = await Item.find({
         type: oppositeType,
         category: myItem.category,
@@ -401,6 +500,7 @@ app.get('/api/items/matches/:studentId', async (req, res) => {
 
       for (const otherItem of potentialMatches) {
         const score = await getAIMatchPercentage(myItem, otherItem);
+
         if (score <= 30) continue;
 
         const foundItem = myItem.type === 'found' ? myItem : otherItem;
@@ -424,8 +524,11 @@ app.get('/api/items/matches/:studentId', async (req, res) => {
           otherItemType: otherItem.type
         };
 
-        const pairKey = `${foundItem._id.toString()}_${lostItem._id.toString()}`;
+        const pairKey =
+          `${foundItem._id.toString()}_${lostItem._id.toString()}`;
+
         const existing = matchesByPair.get(pairKey);
+
         if (!existing || score > existing.matchPercentage) {
           matchesByPair.set(pairKey, match);
         }
@@ -436,9 +539,12 @@ app.get('/api/items/matches/:studentId', async (req, res) => {
       .sort((a, b) => b.matchPercentage - a.matchPercentage);
 
     res.json(matches);
+
   } catch (error) {
     console.error('AI match error:', error);
-    res.status(500).json({ message: 'Could not load AI matches' });
+    res.status(500).json({
+      message: 'Could not load AI matches'
+    });
   }
 });
 
@@ -447,12 +553,15 @@ app.delete('/api/items/:id', async (req, res) => {
     const item = await Item.findById(req.params.id);
 
     if (!item || item.reportedBy !== req.body.studentId) {
-      return res.status(403).json({ message: 'Unauthorized' });
+      return res.status(403).json({
+        message: 'Unauthorized'
+      });
     }
 
     await Item.findByIdAndDelete(req.params.id);
 
     res.json({ message: 'Deleted' });
+
   } catch (error) {
     res.status(500).json({ message: 'Error' });
   }
@@ -465,7 +574,9 @@ app.put('/api/items/:id/claim', async (req, res) => {
     const item = await Item.findById(req.params.id);
 
     if (!item || item.reportedBy === requester) {
-      return res.status(400).json({ message: 'Invalid request' });
+      return res.status(400).json({
+        message: 'Invalid request'
+      });
     }
 
     item.status = 'pending';
@@ -503,10 +614,13 @@ app.put('/api/items/:id/claim', async (req, res) => {
 app.put('/api/items/:id/approve', async (req, res) => {
   try {
     const { studentId } = req.body;
+
     const item = await Item.findById(req.params.id);
 
     if (!item || item.reportedBy !== studentId) {
-      return res.status(403).json({ message: 'Unauthorized' });
+      return res.status(403).json({
+        message: 'Unauthorized'
+      });
     }
 
     item.status = 'claimed';
@@ -534,10 +648,13 @@ app.put('/api/items/:id/approve', async (req, res) => {
 app.put('/api/items/:id/reject', async (req, res) => {
   try {
     const { studentId } = req.body;
+
     const item = await Item.findById(req.params.id);
 
     if (!item || item.reportedBy !== studentId) {
-      return res.status(403).json({ message: 'Unauthorized' });
+      return res.status(403).json({
+        message: 'Unauthorized'
+      });
     }
 
     item.status = 'open';
@@ -556,9 +673,14 @@ app.put('/api/items/:id/confirm-match', async (req, res) => {
   try {
     const item = await Item.findById(req.params.id);
 
-    if (!item || item.type !== 'found' ||
-        item.reportedBy !== req.body.studentId) {
-      return res.status(403).json({ message: 'Unauthorized' });
+    if (
+      !item ||
+      item.type !== 'found' ||
+      item.reportedBy !== req.body.studentId
+    ) {
+      return res.status(403).json({
+        message: 'Unauthorized'
+      });
     }
 
     item.matchApproved = true;
@@ -577,12 +699,17 @@ app.get('/api/items/:id/photo', async (req, res) => {
       .select('+photo +photoType');
 
     if (!item || !item.hasPhoto) {
-      return res.status(404).json({ message: 'No photo' });
+      return res.status(404).json({
+        message: 'No photo'
+      });
     }
 
     const requester = req.query.requester;
+
     if (!requester) {
-      return res.status(401).json({ message: 'Login required' });
+      return res.status(401).json({
+        message: 'Login required'
+      });
     }
 
     const isReporter = item.reportedBy === requester;
@@ -595,6 +722,7 @@ app.get('/api/items/:id/photo', async (req, res) => {
         category: item.category,
         status: { $in: ['open', 'pending', 'claimed', 'resolved'] }
       });
+
       isAllowedByMatch = !!foundMatch;
     }
 
@@ -605,51 +733,116 @@ app.get('/api/items/:id/photo', async (req, res) => {
         category: item.category,
         status: { $in: ['open', 'pending', 'claimed', 'resolved'] }
       });
+
       isAllowedByMatch = !!(item.matchApproved && lostMatch);
     }
 
     if (!isReporter && !isAllowedByMatch) {
-      return res.status(403).json({ message: 'Photo is private until the match is confirmed' });
+      return res.status(403).json({
+        message: 'Photo is private until the match is confirmed'
+      });
     }
 
     res.set('Content-Type', item.photoType || 'application/octet-stream');
     res.send(item.photo);
+
   } catch (error) {
     console.error('Photo access error:', error);
-    res.status(500).json({ message: 'Could not load photo' });
+
+    res.status(500).json({
+      message: 'Could not load photo'
+    });
   }
 });
 
 // ==========================================
-// ADMIN
+// ADMIN ROUTES - PROTECTED
 // ==========================================
 
-app.get('/api/admin/users', async (req, res) => {
-  try {
-    res.json(await User.find().select('-password'));
-  } catch (error) {
-    res.status(500).json({ message: 'Error' });
-  }
-});
+// Get all registered users.
+app.get(
+  '/api/admin/users',
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const users = await User.find()
+        .select('-password -firebaseUid')
+        .sort({ createdAt: -1 });
 
-app.get('/api/admin/items', async (req, res) => {
-  try {
-    res.json(
-      await Item.find().select('-photo').sort({ createdAt: -1 })
-    );
-  } catch (error) {
-    res.status(500).json({ message: 'Error' });
-  }
-});
+      res.json(users);
 
-app.delete('/api/admin/items/:id', async (req, res) => {
-  try {
-    await Item.findByIdAndDelete(req.params.id);
-    res.json({ message: 'Deleted' });
-  } catch (error) {
-    res.status(500).json({ message: 'Error' });
+    } catch (error) {
+      console.error('Admin users error:', error);
+
+      res.status(500).json({
+        message: 'Unable to load users'
+      });
+    }
   }
-});
+);
+
+// Get all reported items.
+app.get(
+  '/api/admin/items',
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      const items = await Item.find()
+        .select('-photo')
+        .sort({ createdAt: -1 });
+
+      res.json(items);
+
+    } catch (error) {
+      console.error('Admin items error:', error);
+
+      res.status(500).json({
+        message: 'Unable to load items'
+      });
+    }
+  }
+);
+
+// Delete an item.
+app.delete(
+  '/api/admin/items/:id',
+  requireAuth,
+  requireAdmin,
+  async (req, res) => {
+    try {
+      if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+        return res.status(400).json({
+          message: 'Invalid item ID'
+        });
+      }
+
+      const item = await Item.findByIdAndDelete(req.params.id);
+
+      if (!item) {
+        return res.status(404).json({
+          message: 'Item not found'
+        });
+      }
+
+      res.json({
+        message: 'Item deleted successfully'
+      });
+
+    } catch (error) {
+      console.error('Admin delete error:', error);
+
+      res.status(500).json({
+        message: 'Unable to delete item'
+      });
+    }
+  }
+);
+
+// ==========================================
+// START SERVER
+// ==========================================
 
 const PORT = process.env.PORT || 5000;
 
