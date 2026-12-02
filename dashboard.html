@@ -79,10 +79,7 @@
   <div class="modal" id="imageModal"><span class="close-modal" onclick="document.getElementById('imageModal').style.display='none'">&times;</span><img id="modalImage" src="" alt="Item Photo"></div>
   <script>
     const studentId = localStorage.getItem('studentId');
-
-if (!studentId) {
-    window.location.href = '/login.html';
-}
+    if (!studentId) window.location.href = '/login';
 
     document.getElementById('logoutBtn').addEventListener('click', function(e) {
       e.preventDefault(); localStorage.clear(); window.location.href = '/login';
@@ -137,7 +134,7 @@ if (!studentId) {
                 : `<button class="btn-sm btn-disabled" disabled>Waiting for Found Person</button>`;
             }
             const photoAllowed = item.iAmFoundReporter || item.matchApproved;
-            const photoId = item.photoItemId;
+            const photoId = item._id;
             const badgeColor = item.matchPercentage > 70 ? '#16a34a' : '#d97706';
             return `
             <div class="item-card match-card" style="border: 2px solid #fcd34d;">

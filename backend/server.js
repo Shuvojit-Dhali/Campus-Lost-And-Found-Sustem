@@ -1,4 +1,3 @@
-
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -383,57 +382,63 @@ app.get('/api/items/my-claims/:studentId', async (req, res) => {
 
 app.get('/api/items/matches/:studentId', async (req, res) => {
   try {
+    const studentId = req.params.studentId;
     const myItems = await Item.find({
-      reportedBy: req.params.studentId,
+      reportedBy: studentId,
       status: 'open'
-    });
+    }).select('-photo');
 
-    let matches = [];
+    const matchesByPair = new Map();
 
     for (const myItem of myItems) {
-      const oppositeType =
-        myItem.type === 'lost' ? 'found' : 'lost';
-
+      const oppositeType = myItem.type === 'lost' ? 'found' : 'lost';
       const potentialMatches = await Item.find({
         type: oppositeType,
         category: myItem.category,
-        reportedBy: { $ne: req.params.studentId },
+        reportedBy: { $ne: studentId },
         status: 'open'
       }).select('-photo');
 
       for (const otherItem of potentialMatches) {
         const score = await getAIMatchPercentage(myItem, otherItem);
+        if (score <= 30) continue;
 
-        if (score > 30) {
-          matches.push({
-            ...otherItem.toObject(),
-            matchPercentage: score,
-            isMatchFor: myItem.title,
-            matchMyId: myItem._id,
-            photoItemId: myItem.type === 'found'
-              ? myItem._id : otherItem._id,
-            photoHasPhoto: myItem.type === 'found'
-              ? myItem.hasPhoto : otherItem.hasPhoto,
-            matchApproved: myItem.type === 'found'
-              ? myItem.matchApproved : otherItem.matchApproved,
-            iAmFoundReporter: myItem.type === 'found',
-            foundItemId: myItem.type === 'found'
-              ? myItem._id : otherItem._id
-          });
+        const foundItem = myItem.type === 'found' ? myItem : otherItem;
+        const lostItem = myItem.type === 'lost' ? myItem : otherItem;
+        const iAmFoundReporter = myItem.type === 'found';
+        const matchApproved = !!foundItem.matchApproved;
+
+        const match = {
+          ...otherItem.toObject(),
+          matchPercentage: score,
+          isMatchFor: myItem.title,
+          matchMyId: myItem._id,
+          photoItemId: otherItem._id,
+          photoHasPhoto: !!otherItem.hasPhoto,
+          matchApproved,
+          iAmFoundReporter,
+          foundItemId: foundItem._id,
+          foundItemTitle: foundItem.title,
+          lostItemId: lostItem._id,
+          lostItemTitle: lostItem.title,
+          otherItemType: otherItem.type
+        };
+
+        const pairKey = `${foundItem._id.toString()}_${lostItem._id.toString()}`;
+        const existing = matchesByPair.get(pairKey);
+        if (!existing || score > existing.matchPercentage) {
+          matchesByPair.set(pairKey, match);
         }
       }
     }
 
-    matches.sort((a, b) => b.matchPercentage - a.matchPercentage);
+    const matches = Array.from(matchesByPair.values())
+      .sort((a, b) => b.matchPercentage - a.matchPercentage);
 
-    res.json(
-      Array.from(
-        new Map(matches.map(m => [m._id.toString(), m])).values()
-      )
-    );
-
+    res.json(matches);
   } catch (error) {
-    res.status(500).json({ message: 'Error' });
+    console.error('AI match error:', error);
+    res.status(500).json({ message: 'Could not load AI matches' });
   }
 });
 
@@ -576,26 +581,42 @@ app.get('/api/items/:id/photo', async (req, res) => {
     }
 
     const requester = req.query.requester;
-
-    const isReporter = item.reportedBy === requester;
-
-    const isApproved = item.matchApproved &&
-      (item.claimRequestedBy === requester ||
-       await Item.findOne({
-         type: 'lost',
-         reportedBy: requester,
-         category: item.category
-       }));
-
-    if (!isReporter && !isApproved) {
-      return res.status(403).json({ message: 'Denied' });
+    if (!requester) {
+      return res.status(401).json({ message: 'Login required' });
     }
 
-    res.set('Content-Type', item.photoType);
-    res.send(item.photo);
+    const isReporter = item.reportedBy === requester;
+    let isAllowedByMatch = false;
 
+    if (!isReporter && item.type === 'lost') {
+      const foundMatch = await Item.findOne({
+        type: 'found',
+        reportedBy: requester,
+        category: item.category,
+        status: { $in: ['open', 'pending', 'claimed', 'resolved'] }
+      });
+      isAllowedByMatch = !!foundMatch;
+    }
+
+    if (!isReporter && item.type === 'found') {
+      const lostMatch = await Item.findOne({
+        type: 'lost',
+        reportedBy: requester,
+        category: item.category,
+        status: { $in: ['open', 'pending', 'claimed', 'resolved'] }
+      });
+      isAllowedByMatch = !!(item.matchApproved && lostMatch);
+    }
+
+    if (!isReporter && !isAllowedByMatch) {
+      return res.status(403).json({ message: 'Photo is private until the match is confirmed' });
+    }
+
+    res.set('Content-Type', item.photoType || 'application/octet-stream');
+    res.send(item.photo);
   } catch (error) {
-    res.status(500).json({ message: 'Error' });
+    console.error('Photo access error:', error);
+    res.status(500).json({ message: 'Could not load photo' });
   }
 });
 
