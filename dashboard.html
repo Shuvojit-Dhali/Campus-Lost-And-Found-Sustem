@@ -78,9 +78,11 @@
   </div>
   <div class="modal" id="imageModal"><span class="close-modal" onclick="document.getElementById('imageModal').style.display='none'">&times;</span><img id="modalImage" src="" alt="Item Photo"></div>
   <script>
-    const token = localStorage.getItem('token');
     const studentId = localStorage.getItem('studentId');
-    if (!token || !studentId) window.location.href = '/login';
+
+if (!studentId) {
+    window.location.href = '/login.html';
+}
 
     document.getElementById('logoutBtn').addEventListener('click', function(e) {
       e.preventDefault(); localStorage.clear(); window.location.href = '/login';
